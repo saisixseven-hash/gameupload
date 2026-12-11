@@ -1,0 +1,6 @@
+{
+  "name": "KOMA — Minimalist HTML5 Game Arcade",
+  "description": "A sleek, minimalist browser arcade where anyone can play curated HTML5 games and upload standalone .html game files.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

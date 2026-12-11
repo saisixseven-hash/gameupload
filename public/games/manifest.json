@@ -1,0 +1,50 @@
+[
+  {
+    "id": "repo_vector_drift",
+    "title": "Vector Drift",
+    "description": "Glide through minimalist geometry, collect coral cores, and evade drifting shards.",
+    "category": "Arcade",
+    "fileName": "vector-drift.html",
+    "byteSize": 6650,
+    "accentColor": "#FF4D2D",
+    "coverImage": "./src/assets/images/game_vector_drift_1797004411020.jpg",
+    "isOriginal": true,
+    "createdAtMs": 1797004400000
+  },
+  {
+    "id": "repo_monolith",
+    "title": "Monolith",
+    "description": "Precision architectural block stacker. Align slabs cleanly to build a towering column.",
+    "category": "Puzzle",
+    "fileName": "monolith.html",
+    "byteSize": 5620,
+    "accentColor": "#F59E0B",
+    "coverImage": "./src/assets/images/game_monolith_stack_1797004408879.jpg",
+    "isOriginal": true,
+    "createdAtMs": 1797003400000
+  },
+  {
+    "id": "repo_hex_pulse",
+    "title": "Hex Pulse",
+    "description": "Turn-based tactical chain-reaction board duel against an adaptive bot opponent.",
+    "category": "Strategy",
+    "fileName": "hex-pulse.html",
+    "byteSize": 4950,
+    "accentColor": "#10B981",
+    "coverImage": "./src/assets/images/game_hex_pulse_1797004411014.jpg",
+    "isOriginal": true,
+    "createdAtMs": 1797002400000
+  },
+  {
+    "id": "repo_ricochet",
+    "title": "Ricochet",
+    "description": "High-contrast kinetic brick breaker with crisp paddle deflection and prism targets.",
+    "category": "Reflex",
+    "fileName": "ricochet.html",
+    "byteSize": 4720,
+    "accentColor": "#EC4899",
+    "coverImage": "./src/assets/images/game_ricochet_arena_1797004411311.jpg",
+    "isOriginal": true,
+    "createdAtMs": 1797001400000
+  }
+]

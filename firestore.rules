@@ -1,0 +1,125 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidGame(data) {
+      return data.keys().hasAll([
+        'title', 'description', 'category', 'fileName', 'byteSize',
+        'chunkCount', 'accentColor', 'authorId', 'authorName',
+        'isPublic', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'title', 'description', 'category', 'fileName', 'byteSize',
+        'chunkCount', 'accentColor', 'authorId', 'authorName',
+        'isPublic', 'createdAt', 'updatedAt'
+      ])
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+      && data.description is string && data.description.size() <= 240
+      && data.category is string && data.category in ['Arcade', 'Puzzle', 'Strategy', 'Reflex', 'Experimental', 'Other']
+      && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 && data.fileName.matches('^[a-zA-Z0-9_.\\- ]+\\.html?$')
+      && data.byteSize is int && data.byteSize >= 1 && data.byteSize <= 7500000
+      && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 10
+      && data.accentColor is string && data.accentColor.size() == 7 && data.accentColor.matches('^#[0-9A-Fa-f]{6}$')
+      && data.authorId is string && isValidId(data.authorId) && data.authorId == request.auth.uid
+      && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+      && data.isPublic is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidGameChunk(data, gameId) {
+      return data.keys().hasAll(['gameId', 'authorId', 'chunkIndex', 'content', 'createdAt'])
+      && data.keys().hasOnly(['gameId', 'authorId', 'chunkIndex', 'content', 'createdAt'])
+      && data.gameId is string && data.gameId == gameId && isValidId(data.gameId)
+      && data.authorId is string && isValidId(data.authorId) && data.authorId == request.auth.uid
+      && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < 10
+      && data.content is string && data.content.size() >= 1 && data.content.size() <= 750000
+      && data.createdAt is timestamp;
+    }
+
+    match /games/{gameId} {
+      allow get: if isValidId(gameId)
+        && (existing().isPublic == true || (isSignedIn() && existing().authorId == request.auth.uid));
+
+      allow list: if existing().isPublic == true
+        || (isSignedIn() && existing().authorId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGame(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGame(incoming())
+        && existing().authorId == request.auth.uid
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'category', 'accentColor', 'isPublic', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(gameId)
+        && existing().authorId == request.auth.uid;
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(gameId)
+          && isValidId(chunkId)
+          && (
+            get(/databases/$(database)/documents/games/$(gameId)).data.isPublic == true
+            || (isSignedIn() && get(/databases/$(database)/documents/games/$(gameId)).data.authorId == request.auth.uid)
+          );
+
+        allow list: if isValidId(gameId)
+          && (
+            get(/databases/$(database)/documents/games/$(gameId)).data.isPublic == true
+            || (isSignedIn() && get(/databases/$(database)/documents/games/$(gameId)).data.authorId == request.auth.uid)
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(gameId)
+          && isValidId(chunkId)
+          && isValidGameChunk(incoming(), gameId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/games/$(gameId))
+          && get(/databases/$(database)/documents/games/$(gameId)).data.authorId == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(gameId)
+          && isValidId(chunkId)
+          && exists(/databases/$(database)/documents/games/$(gameId))
+          && get(/databases/$(database)/documents/games/$(gameId)).data.authorId == request.auth.uid;
+      }
+    }
+  }
+}

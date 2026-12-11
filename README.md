@@ -1,11 +1,25 @@
-<div align="center">
+# KOMA — Minimalist HTML5 Game Arcade
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+A clean, minimalist browser arcade where every game is stored as a standalone `.html` file inside `public/games/`.
 
-  <h1>Built with AI Studio</h2>
+## Adding Games Locally for GitHub
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+1. Start the local dev server:
+   ```bash
+   npm install
+   npm run dev
+   ```
+2. Drag and drop any `.html` game file onto the page and click **Save to Repo**.
+   - The `.html` file is written directly into `public/games/<name>.html`.
+   - `public/games/manifest.json` is updated automatically.
+3. Commit and push to GitHub:
+   ```bash
+   git add public/games
+   git commit -m "Add new HTML game"
+   git push
+   ```
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Deploying to GitHub Pages
 
-</div>
+This project includes `.github/workflows/deploy.yml` and uses relative asset paths (`base: './'`).
+When hosted statically on GitHub Pages, all games in `public/games/manifest.json` load automatically, and visitors can also upload `.html` files into their browser's local library or export an updated `manifest.json`.

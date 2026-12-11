@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Monolith</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0B0C10; color: #F4F4F5; font-family: system-ui, -apple-system, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+  .hud { position: fixed; top: 20px; left: 24px; right: 24px; display: flex; justify-content: space-between; align-items: baseline; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .score { font-size: 28px; font-weight: 600; letter-spacing: -0.03em; }
+  .best { font-size: 13px; color: #9CA3AF; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(11,12,16,0.72); backdrop-filter: blur(5px); }
+  .panel { text-align: center; max-width: 320px; padding: 28px; border: 1px solid rgba(255,255,255,0.1); background: #13151C; border-radius: 12px; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; margin-bottom: 8px; }
+  p { font-size: 14px; color: #9CA3AF; line-height: 1.5; margin-bottom: 20px; }
+  .btn { background: #F59E0B; color: #0B0C10; border: none; padding: 10px 22px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: #D97706; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="score" id="score">0</div>
+  <div class="best" id="best">Best 0</div>
+</div>
+<div class="overlay" id="overlay">
+  <div class="panel">
+    <h1 id="title">Monolith</h1>
+    <p id="desc">Tap Space or Click when the sliding slab aligns cleanly above the stack.</p>
+    <button class="btn" id="startBtn">Start Stack</button>
+  </div>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const overlay = document.getElementById('overlay');
+  const titleEl = document.getElementById('title');
+  const descEl = document.getElementById('desc');
+  const startBtn = document.getElementById('startBtn');
+
+  let w = 0, h = 0, dpr = 1;
+  let state = 'MENU';
+  let best = Number(localStorage.getItem('mono_best') || 0);
+  bestEl.textContent = 'Best ' + best;
+  let audioCtx = null;
+
+  function chime(step) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const scale = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3];
+      o.frequency.setValueAtTime(scale[step % scale.length], audioCtx.currentTime);
+      o.type = 'triangle';
+      g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.18);
+    } catch {}
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth;
+    h = window.innerHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const blockH = 26;
+  let stack = [];
+  let active = null;
+  let falling = [];
+  let camY = 0;
+  let targetCamY = 0;
+  let streak = 0;
+
+  function resetGame() {
+    const baseW = Math.min(240, w * 0.55);
+    stack = [{ x: (w - baseW) / 2, w: baseW, y: h - 110, tone: 0 }];
+    falling = [];
+    camY = 0;
+    targetCamY = 0;
+    streak = 0;
+    scoreEl.textContent = '0';
+    spawnNext();
+    state = 'PLAYING';
+    overlay.classList.add('hidden');
+  }
+
+  function spawnNext() {
+    const top = stack[stack.length - 1];
+    const level = stack.length;
+    const dir = level % 2 === 0 ? 1 : -1;
+    const speed = 180 + Math.min(280, level * 9);
+    const startX = dir === 1 ? Math.max(20, top.x - 180) : Math.min(w - top.w - 20, top.x + 180);
+    active = {
+      x: startX,
+      w: top.w,
+      y: top.y - blockH,
+      vx: dir * speed,
+      tone: level,
+    };
+    const desiredCam = Math.max(0, (h * 0.55) - active.y);
+    targetCamY = desiredCam;
+  }
+
+  function dropBlock() {
+    if (state !== 'PLAYING' || !active) return;
+    const top = stack[stack.length - 1];
+    const diff = active.x - top.x;
+
+    if (Math.abs(diff) <= 5) {
+      streak += 1;
+      const bonusW = streak >= 4 ? Math.min(260, active.w + 8) : active.w;
+      const snapX = top.x - (bonusW - active.w) / 2;
+      stack.push({ x: snapX, w: bonusW, y: active.y, tone: active.tone, perfect: true });
+      chime(stack.length + 2);
+    } else {
+      streak = 0;
+      const overlapStart = Math.max(active.x, top.x);
+      const overlapEnd = Math.min(active.x + active.w, top.x + top.w);
+      const overlapW = overlapEnd - overlapStart;
+
+      if (overlapW <= 2) {
+        falling.push({ x: active.x, w: active.w, y: active.y, vy: 0, vx: active.vx * 0.25 });
+        active = null;
+        endGame();
+        return;
+      }
+
+      const cutX = diff > 0 ? overlapEnd : active.x;
+      const cutW = active.w - overlapW;
+      falling.push({ x: cutX, w: cutW, y: active.y, vy: 0, vx: diff > 0 ? 65 : -65 });
+      stack.push({ x: overlapStart, w: overlapW, y: active.y, tone: active.tone });
+      chime(stack.length);
+    }
+
+    const score = stack.length - 1;
+    scoreEl.textContent = String(score);
+    spawnNext();
+  }
+
+  function endGame() {
+    state = 'OVER';
+    const score = stack.length - 1;
+    if (score > best) {
+      best = score;
+      localStorage.setItem('mono_best', String(best));
+      bestEl.textContent = 'Best ' + best;
+    }
+    titleEl.textContent = 'Tower Complete';
+    descEl.textContent = 'Height: ' + score + ' blocks · Best: ' + best;
+    startBtn.textContent = 'Play Again';
+    overlay.classList.remove('hidden');
+  }
+
+  startBtn.onclick = resetGame;
+  canvas.addEventListener('pointerdown', dropBlock);
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      if (state === 'PLAYING') dropBlock();
+      else resetGame();
+    }
+  });
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    camY += (targetCamY - camY) * Math.min(1, dt * 7);
+
+    if (state === 'PLAYING' && active) {
+      active.x += active.vx * dt;
+      const minX = Math.max(12, stack[stack.length - 1].x - 200);
+      const maxX = Math.min(w - active.w - 12, stack[stack.length - 1].x + 200);
+      if (active.x <= minX) { active.x = minX; active.vx = Math.abs(active.vx); }
+      if (active.x >= maxX) { active.x = maxX; active.vx = -Math.abs(active.vx); }
+    }
+
+    for (let i = falling.length - 1; i >= 0; i--) {
+      const f = falling[i];
+      f.vy += 900 * dt;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      if (f.y + camY > h + 80) falling.splice(i, 1);
+    }
+
+    ctx.fillStyle = '#0B0C10';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.translate(0, camY);
+
+    stack.forEach((b, idx) => {
+      const shade = 22 + ((idx * 9) % 45);
+      ctx.fillStyle = idx % 2 === 0 ? 'rgb(' + shade + ',' + (shade + 3) + ',' + (shade + 9) + ')' : '#EAE7DF';
+      ctx.fillRect(b.x, b.y, b.w, blockH - 2);
+      if (b.perfect) {
+        ctx.fillStyle = '#F59E0B';
+        ctx.fillRect(b.x, b.y, b.w, 2);
+      }
+    });
+
+    if (active) {
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(active.x, active.y, active.w, blockH - 2);
+    }
+
+    ctx.fillStyle = 'rgba(245,158,11,0.5)';
+    falling.forEach(f => {
+      ctx.fillRect(f.x, f.y, f.w, blockH - 2);
+    });
+
+    ctx.restore();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "Game": {
+      "title": "Game",
+      "description": "Metadata for an uploaded standalone HTML5 game in the KOMA arcade library.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Display title of the game",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "description": "Short description or controls summary",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "category": {
+          "type": "string",
+          "description": "Game genre category",
+          "enum": ["Arcade", "Puzzle", "Strategy", "Reflex", "Experimental", "Other"]
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Original uploaded HTML filename",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_.\\- ]+\\.html?$"
+        },
+        "byteSize": {
+          "type": "integer",
+          "description": "Total byte size of the HTML source"
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Number of source payload chunks stored in the chunks subcollection"
+        },
+        "accentColor": {
+          "type": "string",
+          "description": "Hex accent color used on the game cover card",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the uploader",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Public creator display name",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the game is publicly playable in the arcade"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "category",
+        "fileName",
+        "byteSize",
+        "chunkCount",
+        "accentColor",
+        "authorId",
+        "authorName",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameChunk": {
+      "title": "GameChunk",
+      "description": "An ordered HTML source chunk belonging to a Game document.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "description": "Parent game document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the parent game owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the chunk (0-9)"
+        },
+        "content": {
+          "type": "string",
+          "description": "UTF-8 HTML slice up to 750,000 characters",
+          "minLength": 1,
+          "maxLength": 750000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["gameId", "authorId", "chunkIndex", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/games/{gameId}": {
+      "schema": { "$ref": "#/entities/Game" },
+      "description": "Publicly readable arcade game metadata documents writable only by verified owners"
+    },
+    "/games/{gameId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/GameChunk" },
+      "description": "Chunked HTML game source documents gated by parent Game ownership"
+    }
+  }
+}

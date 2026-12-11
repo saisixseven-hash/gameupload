@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hex Pulse</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0A0C0F; color: #F4F4F5; font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .bar { width: min(520px, 92vw); display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .stat { display: flex; gap: 14px; align-items: center; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; width: min(440px, 90vw); aspect-ratio: 1; }
+  .cell { background: #14171F; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; cursor: pointer; transition: transform 140ms ease, background 140ms ease, border-color 140ms ease; }
+  .cell:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.25); }
+  .cell.p1 { background: rgba(16,185,129,0.16); border-color: #10B981; color: #6EE7B7; }
+  .cell.p2 { background: rgba(244,244,245,0.12); border-color: #D4D4D8; color: #FAFAFA; }
+  .turn { font-size: 13px; color: #9CA3AF; }
+  .btn { background: #10B981; color: #052E16; border: none; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .banner { margin-top: 16px; font-size: 13px; color: #9CA3AF; height: 20px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="stat">
+    <span><span class="dot" style="background:#10B981"></span>You <strong id="c1">0</strong></span>
+    <span><span class="dot" style="background:#E4E4E7"></span>Bot <strong id="c2">0</strong></span>
+  </div>
+  <div class="turn" id="turn">Your Turn</div>
+  <button class="btn" id="resetBtn">New Match</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="banner" id="banner">Click an empty or green tile to charge it. Reaching 4 triggers an overload wave.</div>
+<script>
+(() => {
+  const N = 6;
+  const gridEl = document.getElementById('grid');
+  const c1El = document.getElementById('c1');
+  const c2El = document.getElementById('c2');
+  const turnEl = document.getElementById('turn');
+  const bannerEl = document.getElementById('banner');
+  const resetBtn = document.getElementById('resetBtn');
+
+  let board = [];
+  let turn = 1;
+  let moves = 0;
+  let locked = false;
+
+  function init() {
+    board = Array.from({ length: N * N }, () => ({ owner: 0, val: 0 }));
+    board[7] = { owner: 1, val: 2 };
+    board[28] = { owner: 2, val: 2 };
+    turn = 1;
+    moves = 0;
+    locked = false;
+    turnEl.textContent = 'Your Turn';
+    bannerEl.textContent = 'Click an empty or green tile to charge it. Reaching 4 triggers a chain pulse.';
+    render();
+  }
+
+  function neighbors(idx) {
+    const r = Math.floor(idx / N), c = idx % N;
+    const res = [];
+    if (r > 0) res.push(idx - N);
+    if (r < N - 1) res.push(idx + N);
+    if (c > 0) res.push(idx - 1);
+    if (c < N - 1) res.push(idx + 1);
+    return res;
+  }
+
+  function applyMove(idx, player) {
+    const queue = [idx];
+    let guard = 0;
+    while (queue.length && guard < 180) {
+      guard++;
+      const cur = queue.shift();
+      board[cur].owner = player;
+      board[cur].val += 1;
+      if (board[cur].val >= 4) {
+        board[cur].val -= 4;
+        if (board[cur].val === 0) board[cur].owner = 0;
+        neighbors(cur).forEach(n => queue.push(n));
+      }
+    }
+    moves++;
+  }
+
+  function counts() {
+    let p1 = 0, p2 = 0;
+    board.forEach(cell => {
+      if (cell.owner === 1) p1++;
+      else if (cell.owner === 2) p2++;
+    });
+    return { p1, p2 };
+  }
+
+  function checkWinner() {
+    if (moves < 2) return false;
+    const { p1, p2 } = counts();
+    if (p2 === 0) {
+      turnEl.textContent = 'You Win';
+      bannerEl.textContent = 'Victory — you cleared all opponent nodes.';
+      locked = true;
+      return true;
+    }
+    if (p1 === 0) {
+      turnEl.textContent = 'Bot Wins';
+      bannerEl.textContent = 'Bot captured the board. Click New Match to play again.';
+      locked = true;
+      return true;
+    }
+    return false;
+  }
+
+  function botTurn() {
+    if (locked) return;
+    const valid = [];
+    board.forEach((cell, i) => {
+      if (cell.owner === 0 || cell.owner === 2) valid.push(i);
+    });
+    if (!valid.length) return;
+    valid.sort((a, b) => {
+      const scoreCell = (idx) => {
+        let s = board[idx].owner === 2 ? board[idx].val * 3 : 1;
+        neighbors(idx).forEach(n => { if (board[n].owner === 1) s += 4; });
+        return s + Math.random() * 2;
+      };
+      return scoreCell(b) - scoreCell(a);
+    });
+    applyMove(valid[0], 2);
+    render();
+    if (!checkWinner()) {
+      turn = 1;
+      turnEl.textContent = 'Your Turn';
+      locked = false;
+    }
+  }
+
+  function onCellClick(idx) {
+    if (locked || turn !== 1) return;
+    const cell = board[idx];
+    if (cell.owner !== 0 && cell.owner !== 1) return;
+    locked = true;
+    applyMove(idx, 1);
+    render();
+    if (!checkWinner()) {
+      turn = 2;
+      turnEl.textContent = 'Bot Thinking...';
+      setTimeout(botTurn, 520);
+    }
+  }
+
+  function render() {
+    gridEl.innerHTML = '';
+    board.forEach((cell, i) => {
+      const div = document.createElement('button');
+      div.className = 'cell' + (cell.owner === 1 ? ' p1' : cell.owner === 2 ? ' p2' : '');
+      div.textContent = cell.val > 0 ? String(cell.val) : '';
+      div.onclick = () => onCellClick(i);
+      gridEl.appendChild(div);
+    });
+    const { p1, p2 } = counts();
+    c1El.textContent = String(p1);
+    c2El.textContent = String(p2);
+  }
+
+  resetBtn.onclick = init;
+  init();
+})();
+</script>
+</body>
+</html>
